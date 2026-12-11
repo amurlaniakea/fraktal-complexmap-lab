@@ -34,3 +34,5 @@ python3 -m http.server 8000
 
 
 ![Conjunto de Julia / Ensemble de Julia / Julia Set](assets/fraktal-julia.png)
+
+![Conjunto de Julia II / Ensemble de Julia II / Julia Set II](assets/fraktal-julia-2.png)
