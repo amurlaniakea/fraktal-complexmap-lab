@@ -28,3 +28,9 @@
 node --test tests/*.test.js
 python3 -m http.server 8000
 ```
+
+---
+
+
+
+![Conjunto de Julia / Ensemble de Julia / Julia Set](assets/fraktal-julia.png)
