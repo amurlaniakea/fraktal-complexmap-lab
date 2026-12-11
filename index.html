@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<!--
+  SPDX-License-Identifier: AGPL-3.0-or-later
+  Copyright (C) 2026 Pedro Sordo Martínez <amurlaniakea@gmail.com>
+  Project: fraktal-complexmap-lab
+  Description: Interactive educational complex plane fractal explorer (Mandelbrot, Julia, Tricorn)
+               with IEEE 754 64-bit precision telemetry and zero external dependencies.
+-->
+<html lang="es" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>fraktal-complexmap-lab — Laboratorio Didáctico de Dinámica Compleja</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & THEME VARIABLES (Dark Nocturnal Default + Light Mode)
+       ========================================================================== */
+    :root {
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --transition-fast: 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    [data-theme="dark"] {
+      --bg-app: #070b14;
+      --bg-panel: #0d1424;
+      --bg-card: #121c30;
+      --bg-input: #090f1d;
+      --bg-hud: rgba(7, 11, 20, 0.82);
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(56, 189, 248, 0.35);
+      --text-primary: #f1f5f9;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent-primary: #38bdf8;
+      --accent-secondary: #818cf8;
+      --accent-glow: rgba(56, 189, 248, 0.18);
+      --status-ok: #10b981;
+      --status-warn: #f59e0b;
+      --status-crit: #ef4444;
+      --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+
+    [data-theme="light"] {
+      --bg-app: #f1f5f9;
+      --bg-panel: #ffffff;
+      --bg-card: #f8fafc;
+      --bg-input: #ffffff;
+      --bg-hud: rgba(255, 255, 255, 0.88);
+      --border-subtle: rgba(15, 23, 42, 0.12);
+      --border-strong: rgba(2, 132, 199, 0.38);
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #64748b;
+      --accent-primary: #0284c7;
+      --accent-secondary: #4f46e5;
+      --accent-glow: rgba(2, 132, 199, 0.12);
+      --status-ok: #059669;
+      --status-warn: #d97706;
+      --status-crit: #dc2626;
+      --shadow-card: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* ==========================================================================
+       APP SHELL LAYOUT
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* Top Header */
+    .top-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.65rem 1.15rem;
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-subtle);
+      z-index: 20;
+    }
+
+    .brand-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+
+    .brand-title-row {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-sm);
+      background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+      color: #04070d;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      font-size: 0.95rem;
+    }
+
+    .brand-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-family: var(--font-mono);
+    }
+
+    .brand-motto {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      font-style: italic;
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    /* Segmented Language Switcher */
+    .lang-switcher {
+      display: inline-flex;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 2px;
+    }
+
+    .lang-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.32rem 0.58rem;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all var(--transition-fast);
+    }
+
+    .lang-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .lang-btn.active {
+      background: var(--accent-primary);
+      color: #030712;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      padding: 0.38rem 0.7rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all var(--transition-fast);
+    }
+
+    .icon-btn:hover {
+      border-color: var(--accent-primary);
+      background: var(--accent-glow);
+    }
+
+    /* Main Workspace Grid */
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 390px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    @media (max-width: 980px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* ==========================================================================
+       VIEWPORT & CANVAS AREA
+       ========================================================================== */
+    .viewport-container {
+      position: relative;
+      background: #03050a;
+      min-height: 440px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+      touch-action: none;
+    }
+
+    canvas#fractalCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* Floating Mathematical HUD Overlays */
+    .hud-overlay {
+      position: absolute;
+      background: var(--bg-hud);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 0.55rem 0.8rem;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-primary);
+      pointer-events: none;
+      box-shadow: var(--shadow-card);
+    }
+
+    .hud-top-left {
+      top: 0.85rem;
+      left: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .hud-formula {
+      color: var(--accent-primary);
+      font-weight: 700;
+      font-size: 0.84rem;
+    }
+
+    .hud-bottom-left {
+      bottom: 0.85rem;
+      left: 0.85rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.9rem;
+    }
+
+    .hud-bottom-right {
+      bottom: 0.85rem;
+      right: 0.85rem;
+      display: flex;
+      gap: 0.45rem;
+      pointer-events: auto;
+    }
+
+    .hud-btn {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.42rem 0.68rem;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      transition: all var(--transition-fast);
+    }
+
+    .hud-btn:hover {
+      border-color: var(--accent-primary);
+      color: var(--accent-primary);
+    }
+
+    /* ==========================================================================
+       CONTROL & TELEMETRY SIDEBAR
+       ========================================================================== */
+    .sidebar {
+      background: var(--bg-panel);
+      border-left: 1px solid var(--border-subtle);
+      padding: 0.95rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+      overflow-y: auto;
+      max-height: calc(100vh - 102px);
+    }
+
+    @media (max-width: 980px) {
+      .sidebar {
+        border-left: none;
+        border-top: 1px solid var(--border-subtle);
+        max-height: none;
+      }
+    }
+
+    .panel-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 0.8rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+    }
+
+    /* Fractal Mode Tabs */
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.4rem;
+    }
+
+    .mode-btn {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      padding: 0.5rem 0.35rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: center;
+      transition: all var(--transition-fast);
+    }
+
+    .mode-btn:hover {
+      border-color: var(--accent-primary);
+      color: var(--text-primary);
+    }
+
+    .mode-btn.active {
+      background: var(--accent-glow);
+      border-color: var(--accent-primary);
+      color: var(--accent-primary);
+      font-weight: 700;
+    }
+
+    /* Form Controls */
+    .control-row {
+      display: flex;
+      flex-direction: column;
+      gap: 0.32rem;
+    }
+
+    .control-label-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .mono-val {
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--text-primary);
+      font-size: 0.76rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-primary);
+      cursor: pointer;
+    }
+
+    select, input[type="number"] {
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 0.44rem 0.6rem;
+      font-size: 0.8rem;
+      font-family: var(--font-sans);
+    }
+
+    input[type="number"] {
+      font-family: var(--font-mono);
+    }
+
+    select:focus, input[type="number"]:focus {
+      outline: none;
+      border-color: var(--accent-primary);
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.5rem;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+      color: #030712;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 0.52rem 0.75rem;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity var(--transition-fast);
+    }
+
+    .btn-primary:hover {
+      opacity: 0.92;
+    }
+
+    .btn-secondary {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      border-radius: var(--radius-sm);
+      padding: 0.48rem 0.65rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all var(--transition-fast);
+    }
+
+    .btn-secondary:hover {
+      border-color: var(--accent-primary);
+    }
+
+    .btn-secondary.active-toggle {
+      background: var(--accent-glow);
+      border-color: var(--accent-primary);
+      color: var(--accent-primary);
+    }
+
+    /* ==========================================================================
+       IEEE 754 PRECISION TELEMETRY CARD
+       ========================================================================== */
+    .telemetry-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.45rem;
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+    }
+
+    .tele-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 0.42rem 0.55rem;
+    }
+
+    .tele-label {
+      color: var(--text-muted);
+      font-size: 0.66rem;
+      display: block;
+    }
+
+    .tele-value {
+      color: var(--text-primary);
+      font-weight: 700;
+      margin-top: 2px;
+      display: block;
+    }
+
+    .precision-bar-wrap {
+      width: 100%;
+      height: 6px;
+      background: var(--bg-input);
+      border-radius: 99px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+    }
+
+    .precision-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: var(--status-ok);
+      transition: width 220ms ease, background-color 220ms ease;
+    }
+
+    .precision-note {
+      font-size: 0.73rem;
+      line-height: 1.4;
+      padding: 0.45rem 0.55rem;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border-left: 3px solid var(--status-ok);
+      color: var(--text-secondary);
+    }
+
+    .precision-note.warn {
+      border-left-color: var(--status-warn);
+      color: var(--text-primary);
+    }
+
+    .precision-note.crit {
+      border-left-color: var(--status-crit);
+      color: var(--text-primary);
+    }
+
+    /* ==========================================================================
+       PEDAGOGICAL REFERENCE MODAL
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-dialog {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-lg);
+      max-width: 720px;
+      width: 100%;
+      max-height: 86vh;
+      overflow-y: auto;
+      padding: 1.35rem;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      gap: 0.95rem;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      padding-bottom: 0.65rem;
+    }
+
+    .modal-section h4 {
+      color: var(--accent-primary);
+      font-size: 0.9rem;
+      margin-bottom: 0.3rem;
+    }
+
+    .modal-section p, .modal-section li {
+      font-size: 0.83rem;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    .modal-section ul {
+      padding-left: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .formula-box {
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 0.65rem 0.85rem;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--text-primary);
+      margin-top: 0.35rem;
+    }
+
+    /* ==========================================================================
+       FOOTER (Required Signature & GitHub Links)
+       ========================================================================== */
+    .app-footer {
+      background: var(--bg-panel);
+      border-top: 1px solid var(--border-subtle);
+      padding: 0.6rem 1.15rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.85rem;
+    }
+
+    .footer-link {
+      color: var(--accent-primary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .footer-link:hover {
+      text-decoration: underline;
+    }
+
+    .sig-mago {
+      color: #22c55e;
+      font-weight: 800;
+    }
+
+    .sig-spain {
+      color: #ef4444;
+      font-weight: 800;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HEADER -->
+    <header class="top-header">
+      <div class="brand-group">
+        <div class="brand-title-row">
+          <span class="brand-badge">ℂ</span>
+          <h1 class="brand-title">fraktal-complexmap-lab</h1>
+        </div>
+        <p class="brand-motto">«Tecnósfera al servicio de la Biósfera.» — «La Paz Es El Camino.»</p>
+      </div>
+
+      <div class="header-actions">
+        <button id="btnTheoryModal" class="icon-btn" type="button">
+          <span>📐</span>
+          <span data-i18n="btnTheory">Rigor Matemático & IEEE 754</span>
+        </button>
+
+        <button id="btnThemeToggle" class="icon-btn" type="button" aria-label="Toggle Theme">
+          <span id="themeIcon">☀️</span>
+          <span id="themeText" data-i18n="themeLight">Modo Claro</span>
+        </button>
+
+        <div class="lang-switcher" role="group" aria-label="Language selector">
+          <button class="lang-btn active" data-lang="es" type="button">ES</button>
+          <button class="lang-btn" data-lang="fr" type="button">FR</button>
+          <button class="lang-btn" data-lang="en" type="button">EN</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="workspace">
+      <!-- LEFT: HIGH-DPI HTML5 CANVAS VIEWPORT -->
+      <section class="viewport-container" id="viewportContainer">
+        <canvas id="fractalCanvas"></canvas>
+
+        <!-- Formula & Iteration Telemetry HUD -->
+        <div class="hud-overlay hud-top-left">
+          <div class="hud-formula" id="hudFormula">zₙ₊₁ = zₙ² + c  |  z₀ = 0</div>
+          <div id="hudSubtext" data-i18n="hudHint">Rueda: Zoom · Arrastrar: Mover · Clic: Centrar</div>
+        </div>
+
+        <!-- Complex Plane Cursor Coordinates HUD -->
+        <div class="hud-overlay hud-bottom-left">
+          <div>
+            <span style="color: var(--text-muted);">Re(z):</span>
+            <span id="hudRe">-0.500000000000</span>
+          </div>
+          <div>
+            <span style="color: var(--text-muted);">Im(z):</span>
+            <span id="hudIm">+0.000000000000i</span>
+          </div>
+          <div>
+            <span style="color: var(--text-muted);" data-i18n="hudRenderTime">Render:</span>
+            <span id="hudTime">0 ms</span>
+          </div>
+        </div>
+
+        <!-- Quick Viewport Controls -->
+        <div class="hud-overlay hud-bottom-right">
+          <button class="hud-btn" id="btnZoomIn" type="button" title="Zoom In">+</button>
+          <button class="hud-btn" id="btnZoomOut" type="button" title="Zoom Out">−</button>
+          <button class="hud-btn" id="btnResetView" type="button" data-i18n="btnReset">Reiniciar</button>
+        </div>
+      </section>
+
+      <!-- RIGHT: CONTROLS & IEEE 754 SCIENTIFIC TELEMETRY -->
+      <aside class="sidebar">
+        <!-- 1. Dynamical System Selector -->
+        <div class="panel-card">
+          <div class="card-header">
+            <span data-i18n="secSystem">1. Sistema Dinámico Complejo</span>
+            <span class="mono-val">Float64Array</span>
+          </div>
+          <div class="mode-grid">
+            <button class="mode-btn active" data-mode="mandelbrot" type="button" data-i18n="modeMandelbrot">Mandelbrot</button>
+            <button class="mode-btn" data-mode="julia" type="button" data-i18n="modeJulia">Julia</button>
+            <button class="mode-btn" data-mode="tricorn" type="button" data-i18n="modeTricorn">Tricorn</button>
+          </div>
+
+          <!-- Mandelbrot Pick-Julia Helper -->
+          <div id="mandelbrotTools" class="control-row">
+            <button id="btnPickJulia" class="btn-secondary" type="button" data-i18n="btnPickJulia">
+              🎯 Modo Semilla Julia: Clic en mapa para extraer c
+            </button>
+          </div>
+
+          <!-- Julia Constant Parameter Controls (Visible in Julia mode) -->
+          <div id="juliaControls" style="display: none; flex-direction: column; gap: 0.55rem;">
+            <div class="two-col">
+              <div class="control-row">
+                <label class="control-label-row" for="inputJuliaRe">
+                  <span>Re(c)</span>
+                </label>
+                <input type="number" id="inputJuliaRe" step="0.001" value="-0.7269" />
+              </div>
+              <div class="control-row">
+                <label class="control-label-row" for="inputJuliaIm">
+                  <span>Im(c)</span>
+                </label>
+                <input type="number" id="inputJuliaIm" step="0.001" value="0.1889" />
+              </div>
+            </div>
+            <div class="control-row">
+              <label class="control-label-row" for="selectJuliaPreset">
+                <span data-i18n="lblJuliaPreset">Constantes c Clásicas</span>
+              </label>
+              <select id="selectJuliaPreset">
+                <option value="-0.7269,0.1889">Spiral Julia (-0.7269 + 0.1889i)</option>
+                <option value="-0.123,0.745">Douady's Rabbit (-0.123 + 0.745i)</option>
+                <option value="0,1">Dendrite Fractal (0 + 1i)</option>
+                <option value="-0.75,0">San Marco Dragon (-0.75 + 0i)</option>
+                <option value="-0.39054,-0.58679">Siegel Disk (-0.39054 - 0.58679i)</option>
+                <option value="0.285,0.01">Galactic Swirl (0.285 + 0.01i)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. Escape-Time & Color Mapping -->
+        <div class="panel-card">
+          <div class="card-header">
+            <span data-i18n="secRender">2. Escape-Time & Paleta</span>
+            <span class="mono-val">ImageData API</span>
+          </div>
+
+          <div class="control-row">
+            <div class="control-label-row">
+              <label for="sliderIter" data-i18n="lblMaxIter">Iteraciones Máximas (N)</label>
+              <span class="mono-val" id="valIter">250</span>
+            </div>
+            <input type="range" id="sliderIter" min="50" max="2000" step="25" value="250" />
+          </div>
+
+          <div class="control-row">
+            <label class="control-label-row" for="selectPalette">
+              <span data-i18n="lblPalette">Mapa Cromático Continuo (μ)</span>
+            </label>
+            <select id="selectPalette">
+              <option value="inferno">Inferno Scientific (Perceptual)</option>
+              <option value="electric">Electric Cyan — Solar Gold</option>
+              <option value="viridis">Viridis Spectral</option>
+              <option value="classic">Ultra Fractal Classic</option>
+              <option value="monochrome">Monochrome Phase Field</option>
+            </select>
+          </div>
+
+          <div class="control-row" id="landmarkRow">
+            <label class="control-label-row" for="selectLandmark">
+              <span data-i18n="lblLandmarks">Regiones Notables (Mandelbrot)</span>
+            </label>
+            <select id="selectLandmark">
+              <option value="overview" data-i18n="lmOverview">Vista General (-0.5 + 0i)</option>
+              <option value="seahorse" data-i18n="lmSeahorse">Valle de los Caballitos de Mar</option>
+              <option value="elephant" data-i18n="lmElephant">Valle de los Elefantes</option>
+              <option value="triple" data-i18n="lmTriple">Espiral Triple Profunda</option>
+              <option value="feigenbaum" data-i18n="lmFeigenbaum">Punto de Feigenbaum (-1.401155)</option>
+              <option value="minimandel" data-i18n="lmMini">Mini-Mandelbrot Satélite</option>
+              <option value="ieee_limit" data-i18n="lmIeeeLimit">⚠️ Prueba Límite IEEE 754 (Zoom 10¹⁴)</option>
+            </select>
+          </div>
+
+          <div class="two-col">
+            <button id="btnExportPng" class="btn-primary" type="button" data-i18n="btnExport">
+              📸 Exportar PNG
+            </button>
+            <button id="btnCopyCoords" class="btn-secondary" type="button" data-i18n="btnCopy">
+              📋 Copiar c / Zoom
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. Real-Time IEEE 754 64-bit Precision Monitor -->
+        <div class="panel-card">
+          <div class="card-header">
+            <span data-i18n="secPrecision">3. Monitor Precisión IEEE 754</span>
+            <span class="mono-val">64-bit Float</span>
+          </div>
+
+          <div class="telemetry-grid">
+            <div class="tele-box">
+              <span class="tele-label" data-i18n="teleZoom">Factor Zoom</span>
+              <span class="tele-value" id="teleZoomVal">1.00 × 10⁰</span>
+            </div>
+            <div class="tele-box">
+              <span class="tele-label" data-i18n="teleStep">Paso Píxel (Δx)</span>
+              <span class="tele-value" id="teleStepVal">3.50e-3</span>
+            </div>
+            <div class="tele-box">
+              <span class="tele-label">Épsilon Máquina (ε)</span>
+              <span class="tele-value">2.22e-16</span>
+            </div>
+            <div class="tele-box">
+              <span class="tele-label" data-i18n="teleBits">Bits Mantisa Útiles</span>
+              <span class="tele-value" id="teleBitsVal">53 / 53 bits</span>
+            </div>
+          </div>
+
+          <div class="precision-bar-wrap" title="IEEE 754 53-bit significand headroom">
+            <div class="precision-bar-fill" id="precisionBar"></div>
+          </div>
+
+          <div class="precision-note" id="precisionStatusText" data-i18n="precOk">
+            Precisión óptima: Δx supera ampliamente el límite de mantisa de 53 bits (ε ≈ 2.22×10⁻¹⁶).
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- FOOTER WITH REQUIRED AUTHORSHIP, GITHUB LINK & MAGOPREDATOR SPAIN SIGNATURE -->
+    <footer class="app-footer">
+      <div>
+        <span>© 2026 Pedro Sordo Martínez — </span>
+        <a class="footer-link" href="https://github.com/amurlaniakea/fraktal-complexmap-lab" target="_blank" rel="noopener noreferrer">
+          GitHub: amurlaniakea/fraktal-complexmap-lab
+        </a>
+        <span> · AGPL-3.0-or-later</span>
+      </div>
+      <div class="footer-links">
+        <a class="footer-link" href="https://dev.to/magopredator" target="_blank" rel="noopener noreferrer">
+          <span class="sig-mago">MagoPredator</span> <span class="sig-spain">SPAIN</span>
+        </a>
+      </div>
+    </footer>
+  </div>
+
+  <!-- PEDAGOGICAL & SCIENTIFIC REFERENCE MODAL -->
+  <div class="modal-backdrop" id="theoryModal" role="dialog" aria-modal="true">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 style="font-size: 1.05rem;" data-i18n="modalTitle">Fundamento Matemático, Precisión IEEE 754 y Fuentes</h3>
+        <button class="icon-btn" id="btnCloseModal" type="button">✕</button>
+      </div>
+
+      <div class="modal-section">
+        <h4 data-i18n="modSec1Title">1. Ecuación Iterativa y Coloración Continua</h4>
+        <p data-i18n="modSec1Body">
+          Para cada punto complejo c = x + iy, se evalúa la órbita bajo el polinomio cuadrático complejo. Un punto pertenece al conjunto si su órbita permanece acotada (|zₙ| ≤ 2). Para evitar bandas discretas en el exterior, aplicamos el potencial continuo renormalizado:
+        </p>
+        <div class="formula-box">
+          zₙ₊₁ = zₙ² + c &nbsp;|&nbsp; μ = n + 1 − log₂(log₂(|zₙ|))
+        </div>
+      </div>
+
+      <div class="modal-section">
+        <h4 data-i18n="modSec2Title">2. Límites de Precisión en Punto Flotante de 64 bits (IEEE 754)</h4>
+        <p data-i18n="modSec2Body">
+          JavaScript representa todos los números en formato IEEE 754 de doble precisión (64 bits: 1 bit de signo, 11 de exponente y 53 bits de mantisa). Esto implica un épsilon de máquina ε = 2⁻⁵² ≈ 2.22 × 10⁻¹⁶. Cuando el zoom supera ~10¹³ (Δx &lt; 10⁻¹³), puntos adyacentes colapsan al mismo valor representable, generando pixelación en bloques ("cuantización de mantisa").
+        </p>
+      </div>
+
+      <div class="modal-section">
+        <h4 data-i18n="modSec3Title">3. Referencias Científicas y Docentes</h4>
+        <ul>
+          <li><strong>Gaston Julia (1918):</strong> <em>Mémoire sur l'itération des fonctions rationnelles</em>, Journal de Mathématiques Pures et Appliquées, 8, 47–245.</li>
+          <li><strong>Benoit B. Mandelbrot (1980):</strong> <em>Fractal aspects of the iteration of z → λz(1−z) for complex λ and z</em>, Annals of the New York Academy of Sciences, 357(1), 249–259.</li>
+          <li><strong>Pedro Sordo Martínez (2026):</strong> <em>Dreamlike Fractals. Worlds of Unimaginable and Infinite Beauty</em>, DEV Community (dev.to/magopredator).</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION (Replaces alert() strictly) -->
+  <div id="toastBanner" style="position: fixed; bottom: 3.2rem; left: 50%; transform: translateX(-50%); background: var(--bg-panel); border: 1px solid var(--accent-primary); color: var(--text-primary); padding: 0.5rem 1rem; border-radius: 99px; font-size: 0.78rem; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 200ms ease; z-index: 60; box-shadow: var(--shadow-card);"></div>
+
+  <script>
+    /**
+     * SPDX-License-Identifier: AGPL-3.0-or-later
+     * Pure Vanilla JS Complex Fractal Engine (Zero Dependencies)
+     * Uses Float64Array LUTs + HTML5 Canvas ImageData buffer manipulation.
+     */
+    (() => {
+      "use strict";
+
+      /* ======================================================================
+         1. TRILINGUAL DICTIONARY (ES / FR / EN)
+         ====================================================================== */
+      const I18N = {
+        es: {
+          btnTheory: "Rigor Matemático & IEEE 754",
+          themeLight: "Modo Claro",
+          themeDark: "Modo Oscuro",
+          hudHint: "Rueda: Zoom · Arrastrar: Mover · Clic: Centrar",
+          hudRenderTime: "Render:",
+          btnReset: "Reiniciar",
+          secSystem: "1. Sistema Dinámico Complejo",
+          modeMandelbrot: "Mandelbrot",
+          modeJulia: "Julia",
+          modeTricorn: "Tricorn",
+          btnPickJulia: "🎯 Modo Semilla Julia: Clic en mapa para extraer c",
+          btnPickJuliaActive: "🎯 Haz clic en cualquier punto del Mandelbrot...",
+          lblJuliaPreset: "Constantes c Clásicas",
+          secRender: "2. Escape-Time & Paleta",
+          lblMaxIter: "Iteraciones Máximas (N)",
+          lblPalette: "Mapa Cromático Continuo (μ)",
+          lblLandmarks: "Regiones Notables (Mandelbrot)",
+          lmOverview: "Vista General (-0.5 + 0i)",
+          lmSeahorse: "Valle de los Caballitos de Mar",
+          lmElephant: "Valle de los Elefantes",
+          lmTriple: "Espiral Triple Profunda",
+          lmFeigenbaum: "Punto de Feigenbaum (-1.401155)",
+          lmMini: "Mini-Mandelbrot Satélite",
+          lmIeeeLimit: "⚠️ Prueba Límite IEEE 754 (Zoom 10¹⁴)",
+          btnExport: "📸 Exportar PNG",
+          btnCopy: "📋 Copiar c / Zoom",
+          secPrecision: "3. Monitor Precisión IEEE 754",
+          teleZoom: "Factor Zoom",
+          teleStep: "Paso Píxel (Δx)",
+          teleBits: "Bits Mantisa Útiles",
+          precOk: "Precisión óptima: Δx supera ampliamente el límite de mantisa de 53 bits (ε ≈ 2.22×10⁻¹⁶).",
+          precWarn: "⚠️ Zona de alerta IEEE 754: acercándose al límite de 53 bits de mantisa (Δx < 10⁻¹²).",
+          precCrit: "🛑 Límite IEEE 754 alcanzado (Δx < 10⁻¹⁴): cuantización visible por precisión finita de 64 bits.",
+          toastCopied: "Coordenadas complejas y zoom copiados al portapapeles.",
+          toastExported: "Imagen PNG de alta resolución descargada.",
+          modalTitle: "Fundamento Matemático, Precisión IEEE 754 y Fuentes",
+          modSec1Title: "1. Ecuación Iterativa y Coloración Continua",
+          modSec1Body: "Para cada punto complejo c = x + iy, se evalúa la órbita bajo el polinomio cuadrático complejo. Un punto pertenece al conjunto si su órbita permanece acotada (|zₙ| ≤ 2). Para evitar bandas discretas en el exterior, aplicamos el potencial continuo renormalizado:",
+          modSec2Title: "2. Límites de Precisión en Punto Flotante de 64 bits (IEEE 754)",
+          modSec2Body: "JavaScript representa todos los números en formato IEEE 754 de doble precisión (64 bits: 1 bit de signo, 11 de exponente y 53 bits de mantisa). Esto implica un épsilon de máquina ε = 2⁻⁵² ≈ 2.22 × 10⁻¹⁶. Cuando el zoom supera ~10¹³ (Δx < 10⁻¹³), puntos adyacentes colapsan al mismo valor representable, generando pixelación en bloques.",
+          modSec3Title: "3. Referencias Científicas y Docentes"
+        },
+        fr: {
+          btnTheory: "Rigueur Mathématique & IEEE 754",
+          themeLight: "Mode Clair",
+          themeDark: "Mode Sombre",
+          hudHint: "Molette : Zoom · Glisser : Déplacer · Clic : Centrer",
+          hudRenderTime: "Rendu :",
+          btnReset: "Réinitialiser",
+          secSystem: "1. Système Dynamique Complexe",
+          modeMandelbrot: "Mandelbrot",
+          modeJulia: "Julia",
+          modeTricorn: "Tricorn",
+          btnPickJulia: "🎯 Mode Graine Julia : Cliquer sur la carte pour c",
+          btnPickJuliaActive: "🎯 Cliquez sur un point de Mandelbrot...",
+          lblJuliaPreset: "Constantes c Classiques",
+          secRender: "2. Temps d'Échappement & Palette",
+          lblMaxIter: "Itérations Maximales (N)",
+          lblPalette: "Carte Chromatique Continue (μ)",
+          lblLandmarks: "Régions Remarquables (Mandelbrot)",
+          lmOverview: "Vue d'Ensemble (-0.5 + 0i)",
+          lmSeahorse: "Vallée des Hippocampes",
+          lmElephant: "Vallée des Éléphants",
+          lmTriple: "Spirale Triple Profonde",
+          lmFeigenbaum: "Point de Feigenbaum (-1.401155)",
+          lmMini: "Mini-Mandelbrot Satellite",
+          lmIeeeLimit: "⚠️ Test Limite IEEE 754 (Zoom 10¹⁴)",
+          btnExport: "📸 Exporter PNG",
+          btnCopy: "📋 Copier c / Zoom",
+          secPrecision: "3. Moniteur Précision IEEE 754",
+          teleZoom: "Facteur Zoom",
+          teleStep: "Pas Pixel (Δx)",
+          teleBits: "Bits Mantisse Utiles",
+          precOk: "Précision optimale : Δx dépasse largement la limite de mantisse de 53 bits (ε ≈ 2.22×10⁻¹⁶).",
+          precWarn: "⚠️ Zone d'alerte IEEE 754 : approche de la limite de 53 bits de mantisse (Δx < 10⁻¹²).",
+          precCrit: "🛑 Limite IEEE 754 atteinte (Δx < 10⁻¹⁴) : quantification visible due aux flottants 64 bits.",
+          toastCopied: "Coordonnées complexes et zoom copiés dans le presse-papiers.",
+          toastExported: "Image PNG haute résolution téléchargée.",
+          modalTitle: "Fondement Mathématique, Précision IEEE 754 et Sources",
+          modSec1Title: "1. Équation Itérative et Coloration Continue",
+          modSec1Body: "Pour chaque point complexe c = x + iy, on évalue l'orbite sous le polynôme quadratique complexe. Un point appartient à l'ensemble si son orbite reste bornée (|zₙ| ≤ 2). Pour éviter les bandes discrètes, nous appliquons le potentiel continu renormalisé :",
+          modSec2Title: "2. Limites de Précision en Virgule Flottante 64 bits (IEEE 754)",
+          modSec2Body: "JavaScript représente les nombres au format IEEE 754 double précision (64 bits : 53 bits de mantisse, ε = 2⁻⁵² ≈ 2.22 × 10⁻¹⁶). Lorsque le zoom dépasse ~10¹³ (Δx < 10⁻¹³), les pixels adjacents s'effondrent sur la même valeur représentable, produisant une pixellisation par blocs.",
+          modSec3Title: "3. Références Scientifiques et Pédagogiques"
+        },
+        en: {
+          btnTheory: "Mathematical Rigor & IEEE 754",
+          themeLight: "Light Mode",
+          themeDark: "Dark Mode",
+          hudHint: "Wheel: Zoom · Drag: Pan · Click: Center",
+          hudRenderTime: "Render:",
+          btnReset: "Reset View",
+          secSystem: "1. Complex Dynamical System",
+          modeMandelbrot: "Mandelbrot",
+          modeJulia: "Julia",
+          modeTricorn: "Tricorn",
+          btnPickJulia: "🎯 Julia Seed Mode: Click map to extract c",
+          btnPickJuliaActive: "🎯 Click any point on the Mandelbrot set...",
+          lblJuliaPreset: "Classical c Constants",
+          secRender: "2. Escape-Time & Palette",
+          lblMaxIter: "Max Iterations (N)",
+          lblPalette: "Continuous Color Map (μ)",
+          lblLandmarks: "Notable Landmarks (Mandelbrot)",
+          lmOverview: "Full Overview (-0.5 + 0i)",
+          lmSeahorse: "Seahorse Valley",
+          lmElephant: "Elephant Valley",
+          lmTriple: "Deep Triple Spiral",
+          lmFeigenbaum: "Feigenbaum Point (-1.401155)",
+          lmMini: "Satellite Mini-Mandelbrot",
+          lmIeeeLimit: "⚠️ IEEE 754 Limit Test (Zoom 10¹⁴)",
+          btnExport: "📸 Export PNG",
+          btnCopy: "📋 Copy c / Zoom",
+          secPrecision: "3. IEEE 754 Precision Monitor",
+          teleZoom: "Zoom Factor",
+          teleStep: "Pixel Step (Δx)",
+          teleBits: "Usable Mantissa Bits",
+          precOk: "Optimal precision: Δx is well above the 53-bit significand floor (ε ≈ 2.22×10⁻¹⁶).",
+          precWarn: "⚠️ IEEE 754 warning zone: approaching 53-bit mantissa resolution limit (Δx < 10⁻¹²).",
+          precCrit: "🛑 IEEE 754 floor reached (Δx < 10⁻¹⁴): visible block quantization from 64-bit float limits.",
+          toastCopied: "Complex coordinates and zoom copied to clipboard.",
+          toastExported: "High-resolution PNG image downloaded.",
+          modalTitle: "Mathematical Foundation, IEEE 754 Precision & Sources",
+          modSec1Title: "1. Iterative Equation & Continuous Potential Coloring",
+          modSec1Body: "For each complex point c = x + iy, the orbit is iterated under the complex quadratic map. A point belongs to the set if its orbit remains bounded (|zₙ| ≤ 2). To eliminate discrete escape bands, we compute the renormalized continuous potential:",
+          modSec2Title: "2. 64-Bit Floating-Point Precision Limits (IEEE 754)",
+          modSec2Body: "JavaScript stores numbers as IEEE 754 double-precision floats (64 bits: 53-bit significand, machine epsilon ε = 2⁻⁵² ≈ 2.22 × 10⁻¹⁶). Beyond ~10¹³ magnification (Δx < 10⁻¹³), adjacent pixels collapse to identical representable floats, causing block quantization.",
+          modSec3Title: "3. Scientific & Educational References"
+        }
+      };
+
+      /* ======================================================================
+         2. APPLICATION STATE & PRESETS
+         ====================================================================== */
+      const LANDMARKS = {
+        overview:   { cx: -0.5, cy: 0.0, scale: 3.2, iter: 250 },
+        seahorse:   { cx: -0.743643887037151, cy: 0.13182590420533, scale: 0.004, iter: 650 },
+        elephant:   { cx: 0.281717921930775, cy: 0.5771052841488505, scale: 0.008, iter: 550 },
+        triple:     { cx: -0.088, cy: 0.654, scale: 0.015, iter: 500 },
+        feigenbaum: { cx: -1.401155189, cy: 0.0, scale: 0.0005, iter: 800 },
+        minimandel: { cx: -1.7497591451303665, cy: -0.000000003685138, scale: 0.00002, iter: 1000 },
+        ieee_limit: { cx: -0.7436438870371587, cy: 0.13182590420531197, scale: 2.5e-14, iter: 1400 }
+      };
+
+      const state = {
+        lang: "es",
+        theme: "dark",
+        mode: "mandelbrot", // 'mandelbrot' | 'julia' | 'tricorn'
+        centerX: -0.5,
+        centerY: 0.0,
+        spanX: 3.2,
+        maxIter: 250,
+        palette: "inferno",
+        juliaRe: -0.7269,
+        juliaIm: 0.1889,
+        pickJuliaMode: false,
+        isDragging: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        dragOriginCenterX: 0,
+        dragOriginCenterY: 0,
+        renderTimeout: null
+      };
+
+      /* ======================================================================
+         3. DOM REFERENCES
+         ====================================================================== */
+      const canvas = document.getElementById("fractalCanvas");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const viewportContainer = document.getElementById("viewportContainer");
+
+      const hudFormula = document.getElementById("hudFormula");
+      const hudRe = document.getElementById("hudRe");
+      const hudIm = document.getElementById("hudIm");
+      const hudTime = document.getElementById("hudTime");
+
+      const sliderIter = document.getElementById("sliderIter");
+      const valIter = document.getElementById("valIter");
+      const selectPalette = document.getElementById("selectPalette");
+      const selectLandmark = document.getElementById("selectLandmark");
+      const landmarkRow = document.getElementById("landmarkRow");
+      const mandelbrotTools = document.getElementById("mandelbrotTools");
+      const btnPickJulia = document.getElementById("btnPickJulia");
+      const juliaControls = document.getElementById("juliaControls");
+      const inputJuliaRe = document.getElementById("inputJuliaRe");
+      const inputJuliaIm = document.getElementById("inputJuliaIm");
+      const selectJuliaPreset = document.getElementById("selectJuliaPreset");
+
+      const teleZoomVal = document.getElementById("teleZoomVal");
+      const teleStepVal = document.getElementById("teleStepVal");
+      const teleBitsVal = document.getElementById("teleBitsVal");
+      const precisionBar = document.getElementById("precisionBar");
+      const precisionStatusText = document.getElementById("precisionStatusText");
+
+      /* ======================================================================
+         4. CONTINUOUS SCIENTIFIC COLOR PALETTE LUT (Float64Array -> Uint8Clamped)
+         ====================================================================== */
+      const LUT_SIZE = 2048;
+      const paletteLUT = new Uint8ClampedArray(LUT_SIZE * 3);
+
+      function buildPaletteLUT(name) {
+        for (let i = 0; i < LUT_SIZE; i++) {
+          const t = i / (LUT_SIZE - 1);
+          let r = 0, g = 0, b = 0;
+
+          if (name === "inferno") {
+            r = Math.min(255, Math.max(0, 255 * Math.pow(t, 0.55) * (1.15 - 0.15 * Math.cos(Math.PI * t))));
+            g = Math.min(255, Math.max(0, 255 * Math.pow(t, 1.55) * Math.sin(Math.PI * 0.85 * t)));
+            b = Math.min(255, Math.max(0, 255 * (0.55 * Math.sin(Math.PI * t) + Math.pow(t, 3.2))));
+          } else if (name === "electric") {
+            r = 127.5 * (1 + Math.cos(2 * Math.PI * (t + 0.00)));
+            g = 127.5 * (1 + Math.cos(2 * Math.PI * (t + 0.15)));
+            b = 127.5 * (1 + Math.cos(2 * Math.PI * (t + 0.35)));
+          } else if (name === "viridis") {
+            r = 255 * Math.max(0, Math.min(1, -0.35 + 1.45 * Math.pow(t, 1.4)));
+            g = 255 * Math.max(0, Math.min(1, 0.05 + 0.92 * Math.pow(t, 0.78)));
+            b = 255 * Math.max(0, Math.min(1, 0.33 + 0.58 * Math.sin(Math.PI * (t * 0.85 + 0.1))));
+          } else if (name === "classic") {
+            r = 9 * (1 - t) * t * t * t * 255 * 3.8;
+            g = 15 * (1 - t) * (1 - t) * t * t * 255 * 3.8;
+            b = 8.5 * (1 - t) * (1 - t) * (1 - t) * t * 255 * 3.8;
+          } else {
+            // Monochrome phase field
+            const v = 255 * Math.pow(t, 0.75);
+            r = v * 0.92;
+            g = v * 0.96;
+            b = v;
+          }
+
+          paletteLUT[i * 3]     = r | 0;
+          paletteLUT[i * 3 + 1] = g | 0;
+          paletteLUT[i * 3 + 2] = b | 0;
+        }
+      }
+
+      /* ======================================================================
+         5. CORE ESCAPE-TIME FRACTAL ENGINE (Pure Float64 + ImageData)
+         ====================================================================== */
+      const LOG2 = Math.log(2);
+
+      function renderFractal(downsample = 1) {
+        const t0 = performance.now();
+        const rect = viewportContainer.getBoundingClientRect();
+        const dpr = downsample === 1 ? Math.min(window.devicePixelRatio || 1, 2) : 1;
+        const width = Math.max(64, Math.floor((rect.width * dpr) / downsample));
+        const height = Math.max(64, Math.floor((rect.height * dpr) / downsample));
+
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+
+        const imgData = ctx.createImageData(width, height);
+        const buf32 = new Uint32Array(imgData.data.buffer);
+
+        const aspect = height / width;
+        const spanX = state.spanX;
+        const spanY = spanX * aspect;
+        const minX = state.centerX - spanX * 0.5;
+        const maxY = state.centerY + spanY * 0.5;
+        const dx = spanX / width;
+        const dy = spanY / height;
+
+        // Precompute row/col coordinates in Float64Array for cache locality
+        const xCoords = new Float64Array(width);
+        const yCoords = new Float64Array(height);
+        for (let px = 0; px < width; px++) xCoords[px] = minX + px * dx;
+        for (let py = 0; py < height; py++) yCoords[py] = maxY - py * dy;
+
+        const maxIter = state.maxIter;
+        const mode = state.mode;
+        const jRe = state.juliaRe;
+        const jIm = state.juliaIm;
+        const bailoutSq = 256.0; // Large bailout for smooth potential log2(log2(|z|))
+
+        for (let py = 0; py < height; py++) {
+          const y0 = yCoords[py];
+          const rowOffset = py * width;
+
+          for (let px = 0; px < width; px++) {
+            const x0 = xCoords[px];
+
+            let zr = mode === "julia" ? x0 : 0.0;
+            let zi = mode === "julia" ? y0 : 0.0;
+            const cr = mode === "julia" ? jRe : x0;
+            const ci = mode === "julia" ? jIm : y0;
+
+            // Main cardioid & period-2 bulb early-exit optimization for Mandelbrot
+            if (mode === "mandelbrot") {
+              const q = (cr - 0.25) * (cr - 0.25) + ci * ci;
+              if (q * (q + (cr - 0.25)) <= 0.25 * ci * ci || (cr + 1.0) * (cr + 1.0) + ci * ci <= 0.0625) {
+                buf32[rowOffset + px] = 0xff0a0604; // Interior set (ABGR)
+                continue;
+              }
+            }
+
+            let iter = 0;
+            let zr2 = zr * zr;
+            let zi2 = zi * zi;
+
+            if (mode === "tricorn") {
+              // Tricorn / Mandelbar: z_{n+1} = conj(z_n)^2 + c
+              while (zr2 + zi2 <= bailoutSq && iter < maxIter) {
+                zi = -2.0 * zr * zi + ci;
+                zr = zr2 - zi2 + cr;
+                zr2 = zr * zr;
+                zi2 = zi * zi;
+                iter++;
+              }
+            } else {
+              // Mandelbrot & Julia: z_{n+1} = z_n^2 + c
+              while (zr2 + zi2 <= bailoutSq && iter < maxIter) {
+                zi = 2.0 * zr * zi + ci;
+                zr = zr2 - zi2 + cr;
+                zr2 = zr * zr;
+                zi2 = zi * zi;
+                iter++;
+              }
+            }
+
+            if (iter >= maxIter) {
+              buf32[rowOffset + px] = 0xff0a0604; // Interior (solid dark abyss)
+            } else {
+              // Continuous escape potential: mu = iter + 1 - log2(log2(|z|))
+              const logZn = Math.log(zr2 + zi2) * 0.5;
+              const nu = Math.log(logZn / LOG2) / LOG2;
+              const smoothIter = Math.max(0, iter + 1 - nu);
+              const lutIdx = (((smoothIter * 18) % LUT_SIZE) | 0) * 3;
+              const r = paletteLUT[lutIdx];
+              const g = paletteLUT[lutIdx + 1];
+              const b = paletteLUT[lutIdx + 2];
+              buf32[rowOffset + px] = (255 << 24) | (b << 16) | (g << 8) | r;
+            }
+          }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+        const elapsed = (performance.now() - t0).toFixed(1);
+        hudTime.textContent = `${elapsed} ms`;
+        updatePrecisionTelemetry(dx);
+      }
+
+      function scheduleHighResRender(delay = 140) {
+        clearTimeout(state.renderTimeout);
+        state.renderTimeout = setTimeout(() => renderFractal(1), delay);
+      }
+
+      /* ======================================================================
+         6. REAL-TIME IEEE 754 64-BIT PRECISION MONITOR
+         ====================================================================== */
+      function updatePrecisionTelemetry(pixelStep) {
+        const baseSpan = 3.2;
+        const zoom = baseSpan / state.spanX;
+        const zoomExp = Math.floor(Math.log10(Math.max(1, zoom)));
+        const zoomMantissa = (zoom / Math.pow(10, zoomExp)).toFixed(2);
+        teleZoomVal.textContent = `${zoomMantissa} × 10^${zoomExp}`;
+        teleStepVal.textContent = pixelStep.toExponential(2);
+
+        // Machine epsilon for IEEE 754 binary64 is 2^-52 ≈ 2.22e-16
+        const bitsUsedForZoom = Math.max(0, Math.log2(Math.max(1, zoom)));
+        const remainingBits = Math.max(0, Math.min(53, Math.round(53 - bitsUsedForZoom)));
+        teleBitsVal.textContent = `${remainingBits} / 53 bits`;
+
+        const pct = Math.max(4, Math.min(100, (remainingBits / 53) * 100));
+        precisionBar.style.width = `${pct}%`;
+
+        const dict = I18N[state.lang];
+        precisionStatusText.classList.remove("warn", "crit");
+
+        if (pixelStep < 1e-14) {
+          precisionBar.style.backgroundColor = "var(--status-crit)";
+          precisionStatusText.classList.add("crit");
+          precisionStatusText.textContent = dict.precCrit;
+        } else if (pixelStep < 1e-11) {
+          precisionBar.style.backgroundColor = "var(--status-warn)";
+          precisionStatusText.classList.add("warn");
+          precisionStatusText.textContent = dict.precWarn;
+        } else {
+          precisionBar.style.backgroundColor = "var(--status-ok)";
+          precisionStatusText.textContent = dict.precOk;
+        }
+      }
+
+      /* ======================================================================
+         7. COORDINATE CONVERSION & INTERACTIVE NAVIGATION
+         ====================================================================== */
+      function screenToComplex(clientX, clientY) {
+        const rect = viewportContainer.getBoundingClientRect();
+        const normX = (clientX - rect.left) / rect.width;
+        const normY = (clientY - rect.top) / rect.height;
+        const aspect = rect.height / rect.width;
+        const spanY = state.spanX * aspect;
+        const re = (state.centerX - state.spanX * 0.5) + normX * state.spanX;
+        const im = (state.centerY + spanY * 0.5) - normY * spanY;
+        return { re, im };
+      }
+
+      function zoomAt(factor, clientX, clientY) {
+        const before = screenToComplex(clientX, clientY);
+        state.spanX *= factor;
+        const after = screenToComplex(clientX, clientY);
+        state.centerX += before.re - after.re;
+        state.centerY += before.im - after.im;
+        renderFractal(2);
+        scheduleHighResRender(130);
+      }
+
+      function resetView() {
+        if (state.mode === "julia") {
+          state.centerX = 0.0;
+          state.centerY = 0.0;
+          state.spanX = 3.4;
+        } else {
+          state.centerX = -0.5;
+          state.centerY = 0.0;
+          state.spanX = 3.2;
+        }
+        renderFractal(1);
+      }
+
+      /* Mouse & Touch Events on Canvas */
+      canvas.addEventListener("mousemove", (e) => {
+        const { re, im } = screenToComplex(e.clientX, e.clientY);
+        hudRe.textContent = re.toFixed(13);
+        hudIm.textContent = `${im >= 0 ? "+" : ""}${im.toFixed(13)}i`;
+
+        if (state.isDragging) {
+          const rect = viewportContainer.getBoundingClientRect();
+          const aspect = rect.height / rect.width;
+          const dxPx = e.clientX - state.dragStartX;
+          const dyPx = e.clientY - state.dragStartY;
+          state.centerX = state.dragOriginCenterX - (dxPx / rect.width) * state.spanX;
+          state.centerY = state.dragOriginCenterY + (dyPx / rect.height) * (state.spanX * aspect);
+          renderFractal(3);
+          scheduleHighResRender(120);
+        }
+      });
+
+      canvas.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
+
+        if (state.pickJuliaMode && state.mode === "mandelbrot") {
+          const { re, im } = screenToComplex(e.clientX, e.clientY);
+          state.juliaRe = Number(re.toFixed(6));
+          state.juliaIm = Number(im.toFixed(6));
+          inputJuliaRe.value = state.juliaRe;
+          inputJuliaIm.value = state.juliaIm;
+          state.pickJuliaMode = false;
+          btnPickJulia.classList.remove("active-toggle");
+          switchMode("julia");
+          return;
+        }
+
+        state.isDragging = true;
+        state.dragStartX = e.clientX;
+        state.dragStartY = e.clientY;
+        state.dragOriginCenterX = state.centerX;
+        state.dragOriginCenterY = state.centerY;
+      });
+
+      window.addEventListener("mouseup", () => {
+        if (state.isDragging) {
+          state.isDragging = false;
+          renderFractal(1);
+        }
+      });
+
+      canvas.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 0.78 : 1.28;
+        zoomAt(factor, e.clientX, e.clientY);
+      }, { passive: false });
+
+      /* Touch Pan & Pinch Support */
+      let lastTouchDist = null;
+      canvas.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 1) {
+          const t = e.touches[0];
+          state.isDragging = true;
+          state.dragStartX = t.clientX;
+          state.dragStartY = t.clientY;
+          state.dragOriginCenterX = state.centerX;
+          state.dragOriginCenterY = state.centerY;
+        } else if (e.touches.length === 2) {
+          state.isDragging = false;
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          lastTouchDist = Math.hypot(dx, dy);
+        }
+      }, { passive: true });
+
+      canvas.addEventListener("touchmove", (e) => {
+        e.preventDefault();
+        if (e.touches.length === 1 && state.isDragging) {
+          const t = e.touches[0];
+          const rect = viewportContainer.getBoundingClientRect();
+          const aspect = rect.height / rect.width;
+          const dxPx = t.clientX - state.dragStartX;
+          const dyPx = t.clientY - state.dragStartY;
+          state.centerX = state.dragOriginCenterX - (dxPx / rect.width) * state.spanX;
+          state.centerY = state.dragOriginCenterY + (dyPx / rect.height) * (state.spanX * aspect);
+          renderFractal(3);
+          scheduleHighResRender(140);
+        } else if (e.touches.length === 2 && lastTouchDist) {
+          const dx = e.touches[0].clientX - e.touches[1].clientX;
+          const dy = e.touches[0].clientY - e.touches[1].clientY;
+          const dist = Math.hypot(dx, dy);
+          const midX = (e.touches[0].clientX + e.touches[1].clientX) * 0.5;
+          const midY = (e.touches[0].clientY + e.touches[1].clientY) * 0.5;
+          if (dist > 10) {
+            zoomAt(lastTouchDist / dist, midX, midY);
+            lastTouchDist = dist;
+          }
+        }
+      }, { passive: false });
+
+      canvas.addEventListener("touchend", () => {
+        state.isDragging = false;
+        lastTouchDist = null;
+        renderFractal(1);
+      });
+
+      /* ======================================================================
+         8. UI CONTROLS, MODE SWITCHING, I18N & THEME
+         ====================================================================== */
+      function showToast(msg) {
+        const toast = document.getElementById("toastBanner");
+        toast.textContent = msg;
+        toast.style.opacity = "1";
+        setTimeout(() => { toast.style.opacity = "0"; }, 2400);
+      }
+
+      function switchMode(newMode) {
+        state.mode = newMode;
+        document.querySelectorAll(".mode-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.mode === newMode);
+        });
+
+        if (newMode === "mandelbrot") {
+          hudFormula.textContent = "zₙ₊₁ = zₙ² + c  |  z₀ = 0";
+          mandelbrotTools.style.display = "flex";
+          landmarkRow.style.display = "flex";
+          juliaControls.style.display = "none";
+        } else if (newMode === "julia") {
+          hudFormula.textContent = `zₙ₊₁ = zₙ² + (${state.juliaRe} ${state.juliaIm >= 0 ? "+" : ""}${state.juliaIm}i)`;
+          mandelbrotTools.style.display = "none";
+          landmarkRow.style.display = "none";
+          juliaControls.style.display = "flex";
+        } else {
+          hudFormula.textContent = "zₙ₊₁ = (z̄ₙ)² + c  |  Tricorn (Mandelbar)";
+          mandelbrotTools.style.display = "none";
+          landmarkRow.style.display = "none";
+          juliaControls.style.display = "none";
+        }
+
+        resetView();
+      }
+
+      document.querySelectorAll(".mode-btn").forEach((btn) => {
+        btn.addEventListener("click", () => switchMode(btn.dataset.mode));
+      });
+
+      btnPickJulia.addEventListener("click", () => {
+        state.pickJuliaMode = !state.pickJuliaMode;
+        btnPickJulia.classList.toggle("active-toggle", state.pickJuliaMode);
+        applyTranslations();
+      });
+
+      function updateJuliaConstant() {
+        state.juliaRe = parseFloat(inputJuliaRe.value) || 0;
+        state.juliaIm = parseFloat(inputJuliaIm.value) || 0;
+        if (state.mode === "julia") {
+          hudFormula.textContent = `zₙ₊₁ = zₙ² + (${state.juliaRe} ${state.juliaIm >= 0 ? "+" : ""}${state.juliaIm}i)`;
+          renderFractal(1);
+        }
+      }
+
+      inputJuliaRe.addEventListener("input", updateJuliaConstant);
+      inputJuliaIm.addEventListener("input", updateJuliaConstant);
+
+      selectJuliaPreset.addEventListener("change", (e) => {
+        const [re, im] = e.target.value.split(",").map(Number);
+        inputJuliaRe.value = re;
+        inputJuliaIm.value = im;
+        updateJuliaConstant();
+      });
+
+      sliderIter.addEventListener("input", (e) => {
+        state.maxIter = parseInt(e.target.value, 10);
+        valIter.textContent = state.maxIter;
+        renderFractal(2);
+        scheduleHighResRender(120);
+      });
+
+      selectPalette.addEventListener("change", (e) => {
+        state.palette = e.target.value;
+        buildPaletteLUT(state.palette);
+        renderFractal(1);
+      });
+
+      selectLandmark.addEventListener("change", (e) => {
+        const lm = LANDMARKS[e.target.value];
+        if (!lm) return;
+        state.centerX = lm.cx;
+        state.centerY = lm.cy;
+        state.spanX = lm.scale;
+        state.maxIter = lm.iter;
+        sliderIter.value = lm.iter;
+        valIter.textContent = lm.iter;
+        renderFractal(1);
+      });
+
+      document.getElementById("btnZoomIn").addEventListener("click", () => {
+        const rect = viewportContainer.getBoundingClientRect();
+        zoomAt(0.5, rect.left + rect.width / 2, rect.top + rect.height / 2);
+      });
+
+      document.getElementById("btnZoomOut").addEventListener("click", () => {
+        const rect = viewportContainer.getBoundingClientRect();
+        zoomAt(2.0, rect.left + rect.width / 2, rect.top + rect.height / 2);
+      });
+
+      document.getElementById("btnResetView").addEventListener("click", resetView);
+
+      document.getElementById("btnExportPng").addEventListener("click", () => {
+        renderFractal(1);
+        const link = document.createElement("a");
+        link.download = `fraktal-${state.mode}-${Date.now()}.png`;
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+        showToast(I18N[state.lang].toastExported);
+      });
+
+      document.getElementById("btnCopyCoords").addEventListener("click", () => {
+        const summary = `mode=${state.mode} | center=(${state.centerX}, ${state.centerY}i) | spanX=${state.spanX} | iter=${state.maxIter}`;
+        const tmp = document.createElement("textarea");
+        tmp.value = summary;
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand("copy");
+        document.body.removeChild(tmp);
+        showToast(I18N[state.lang].toastCopied);
+      });
+
+      /* Theme Toggle */
+      document.getElementById("btnThemeToggle").addEventListener("click", () => {
+        state.theme = state.theme === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", state.theme);
+        document.getElementById("themeIcon").textContent = state.theme === "dark" ? "☀️" : "🌙";
+        applyTranslations();
+      });
+
+      /* Trilingual Switcher (ES / FR / EN) */
+      function applyTranslations() {
+        const dict = I18N[state.lang];
+        document.documentElement.lang = state.lang;
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (dict[key]) el.textContent = dict[key];
+        });
+
+        const themeText = document.getElementById("themeText");
+        themeText.textContent = state.theme === "dark" ? dict.themeLight : dict.themeDark;
+
+        btnPickJulia.textContent = state.pickJuliaMode ? dict.btnPickJuliaActive : dict.btnPickJulia;
+        renderFractal(1);
+      }
+
+      document.querySelectorAll(".lang-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.lang = btn.dataset.lang;
+          document.querySelectorAll(".lang-btn").forEach((b) => {
+            b.classList.toggle("active", b.dataset.lang === state.lang);
+          });
+          applyTranslations();
+        });
+      });
+
+      /* Pedagogical Reference Modal */
+      const theoryModal = document.getElementById("theoryModal");
+      document.getElementById("btnTheoryModal").addEventListener("click", () => {
+        theoryModal.classList.add("open");
+      });
+      document.getElementById("btnCloseModal").addEventListener("click", () => {
+        theoryModal.classList.remove("open");
+      });
+      theoryModal.addEventListener("click", (e) => {
+        if (e.target === theoryModal) theoryModal.classList.remove("open");
+      });
+
+      /* Responsive Resize */
+      window.addEventListener("resize", () => {
+        scheduleHighResRender(100);
+      });
+
+      /* Initial Boot */
+      window.addEventListener("load", () => {
+        buildPaletteLUT(state.palette);
+        applyTranslations();
+      });
+    })();
+  </script>
+</body>
+</html>
