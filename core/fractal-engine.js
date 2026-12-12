@@ -1,5 +1,5 @@
+// SPDX-FileCopyrightText: 2026 Pedro Sordo Martínez <amurlaniakea@gmail.com>
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Author: Pedro Sordo Martínez <amurlaniakea@gmail.com>
 export const IEEE754_EPSILON = Number.EPSILON;
 export const IEEE754_SAFE_ZOOM = 1e13;
 export const IEEE754_CRITICAL_ZOOM = 1e15;
